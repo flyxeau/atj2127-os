@@ -90,6 +90,14 @@ class Adfu:
             self.info()
         return self.cmd([0xCD] + list(struct.pack("<III", 0x20, 0, addr)))[0]
 
+    def close(self):
+        import usb.util
+        try:
+            usb.util.release_interface(self.d, 0)
+        except Exception:
+            pass
+        usb.util.dispose_resources(self.d)
+
     def exec_ret(self, addr, timeout=60000):
         st, _ = self.cmd([0xCD] + list(struct.pack("<III", 0x21, 0, addr)), timeout=timeout)
         if st != 0:

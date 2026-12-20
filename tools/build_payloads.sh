@@ -23,8 +23,9 @@ for spec in "$@"; do
     "$LLVM/clang" "${T[@]}" -c "$(src start.s)" -o build/start.o; objs+=(build/start.o)
   fi
   "$LLVM/clang" "${CF[@]}" -c "$(src "$name.c")" -o "build/$name.o"; objs+=("build/$name.o")
-  "$LLD" -m elf32ltsmip -T "$VEND/simple.ld" -z notext --defsym IMAGE_START="$addr" \
+  "$LLD" -m elf32ltsmip -T "$([ "$name" = adfus ] && echo "$VEND/simple.ld" || echo payload/payload.ld)" -z notext --defsym IMAGE_START="$addr" \
       "${objs[@]}" -o "build/$name.elf"
   "$LLVM/llvm-objcopy" -O binary -R .bss "build/$name.elf" "build/$name.bin"
+  echo "$addr" > "build/$name.addr"
   echo "build/$name.bin  $(wc -c < "build/$name.bin") octets @ $addr"
 done
