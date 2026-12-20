@@ -1,0 +1,21 @@
+# private dumps and stock firmware (copyrighted, never commit)
+dumps/
+fw/
+*.bin
+*.lfi
+*.img
+
+# third-party clones, fetch them yourself (see README)
+vendor/
+
+# build output
+build/
+*.o
+*.elf
+
+# python
+.venv/
+__pycache__/
+*.pyc
+
+.DS_Store
