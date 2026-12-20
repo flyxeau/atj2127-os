@@ -5,8 +5,14 @@
 #pragma once
 #include <stdint.h>
 
+#ifdef SIM
+volatile uint32_t *sim_reg(uint32_t a);
+#define REG(a) (*sim_reg((uint32_t)(a)))
+#define REG8(a) (*(volatile uint8_t *)sim_reg((uint32_t)(a)))
+#else
 #define REG(a) (*(volatile uint32_t *)(a))
 #define REG8(a) (*(volatile uint8_t *)(a))
+#endif
 
 #define MRCR          0xc0000000
 #define CLKENCTL      0xc0000008
@@ -33,9 +39,13 @@
 
 #define RGB(r, g, b) ((uint16_t)((((r) & 0xf8) << 8) | (((g) & 0xfc) << 3) | ((b) >> 3)))
 
+#ifndef SIM
 /* the compiler may emit calls to these even with -ffreestanding */
 void *memset(void *d, int c, unsigned n) { unsigned char *p = d; while (n--) *p++ = c; return d; }
 void *memcpy(void *d, const void *s, unsigned n) { unsigned char *p = d; const unsigned char *q = s; while (n--) *p++ = *q++; return d; }
+#else
+#include <string.h>
+#endif
 
 static inline void wd(void) { REG(WD_CTL) |= 1; }
 
@@ -241,10 +251,51 @@ static unsigned keys_raw(void) {
 }
 
 /* debounced: returns keys newly pressed since last call (call every ~10 ms) */
+static unsigned keys_down;                    /* debounced state */
 static unsigned keys_pressed(void) {
-	static unsigned stable, cand, cnt;
+	static unsigned cand, cnt;
+	unsigned stable = keys_down;
 	unsigned r = keys_raw(), out = 0;
 	if (r != cand) { cand = r; cnt = 0; }
-	else if (cnt < 3 && ++cnt == 3) { out = r & ~stable; stable = r; }
+	else if (cnt < 3 && ++cnt == 3) { out = r & ~stable; keys_down = r; }
 	return out;
 }
+
+/* ---------------- RTC (keeps running on the battery, set by the stock firmware) ---------------- */
+#define RTC_DHMS 0xc012000c
+#define RTC_YMD  0xc0120010
+
+typedef struct { int h, m, s, year, mon, day; } rtc_t;
+
+static void rtc_read(rtc_t *t) {
+	uint32_t a = REG(RTC_DHMS), b = REG(RTC_YMD);
+	t->h = (a >> 16) & 0x1f; t->m = (a >> 8) & 0x3f; t->s = a & 0x3f;
+	t->year = 2000 + ((b >> 16) & 0x7f); t->mon = (b >> 8) & 0xf; t->day = b & 0x1f;
+}
+
+/* ---------------- battery (PMU ADC, SDK thresholds: 0x51 = 3.30 V ... 0x68 = 3.85 V) ---------------- */
+#define PMUADC_CTL  0xc0020030
+#define BATADC_DATA 0xc0020034
+
+static void bat_init(void) { REG(PMUADC_CTL) |= (1u << 6); }
+static unsigned bat_raw(void) { return REG8(BATADC_DATA) & 0x7f; }
+static int bat_mv(void) { return 1364 + (int)bat_raw() * 239 / 10; }
+static int bat_percent(void) {
+	int p = (bat_mv() - 3300) * 100 / (4150 - 3300);
+	return p < 0 ? 0 : p > 100 ? 100 : p;
+}
+
+/* ---------------- tiny PRNG ---------------- */
+static uint32_t rng_state = 0x1234567;
+static uint32_t rng(void) {
+	rng_state ^= rng_state << 13; rng_state ^= rng_state >> 17; rng_state ^= rng_state << 5;
+	return rng_state;
+}
+
+/* CP0 Count: runs at half the CPU clock */
+#ifdef SIM
+uint32_t sim_cycles(void);
+#define cycles sim_cycles
+#else
+static inline uint32_t cycles(void) { uint32_t c; __asm__ volatile("mfc0 %0, $9" : "=r"(c)); return c; }
+#endif

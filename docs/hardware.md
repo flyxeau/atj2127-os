@@ -26,7 +26,13 @@ this chip.
 |---|---|
 | 0xbfc00000 | on-chip RAM, 256 KiB window. The first 96 KiB read back as 0 through READRAM |
 | 0xbfc18000 | where `adfus` (the USB server payload) is loaded |
-| 0xbfc1e000 | where payloads are loaded and run |
+| 0xbfc1a000 | 40 KiB framebuffer while `os.c` runs (adfus only uses this area during transfers) |
+| 0xbfc1e000 | where small payloads are loaded and run |
+| 0xbfc24000 | where `os.bin` is loaded (up to 64 KiB) |
+| 0xbfc34000-0xbfc38000 | don't use: something keeps writing around 0xbfc35900-0xbfc36000 while a payload runs (it showed up as a striped band on screen) |
+| 0xbfc3fe00 | top of the `adfus` stack |
+| 0xc0020034 | BATADC_DATA, battery (0x51 = 3.30 V ... 0x68 = 3.85 V per the SDK) |
+| 0xc012000c / 10 | RTC hour/min/sec and year/month/day |
 | 0xc0000000 | MRCR (module reset) |
 | 0xc0000008 | CLKENCTL |
 | 0xc0020054 | PMU SYSTEM_CTL_RTCVDD (Power key on bit 31) |
@@ -34,8 +40,9 @@ this chip.
 | 0xc00d0000 | LCD controller (LCDC_BASE) |
 | 0xc012001c | watchdog control |
 
-`simple.ld` from actions_flash caps a payload at 8 KiB (0x2000). `os.bin` is
-around 5 KiB at the moment.
+`simple.ld` from actions_flash caps a payload at 8 KiB (0x2000), so bigger
+payloads use `payload/payload.ld` (64 KiB). `os.bin` is about 55 KiB, most of
+it fonts. The `.bss` is not in the image, `os.c` clears it itself.
 
 The 0x9fc00000 mirror of RAM works too; `adfu.py` accepts both.
 
